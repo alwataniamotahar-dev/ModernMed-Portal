@@ -1,39 +1,512 @@
-name: Build Android APK
+# ============================================================
+# مشروع: ModernMed Portal - الحزمة الكاملة (Full Bundle)
+# المؤسسة: National Modern Corp For Drugs & Medical Appliances
+# عدد الملفات: 22 ملفاً + هيكل المجلدات
+# ============================================================
 
+## 1. هيكل المجلدات (أنشئها بالضبط):
+ModernMedPortal/
+├── app/
+│   ├── src/
+│   │   ├── main/
+│   │   │   ├── java/com/modernmed/portal/
+│   │   │   │   ├── activities/
+│   │   │   │   │   ├── WelcomeActivity.kt
+│   │   │   │   │   ├── MainActivity.kt
+│   │   │   │   │   └── AdminPanelActivity.kt
+│   │   │   │   ├── adapters/
+│   │   │   │   │   └── ProductAdapter.kt
+│   │   │   │   ├── data/
+│   │   │   │   │   ├── models/
+│   │   │   │   │   │   └── Product.kt
+│   │   │   │   │   └── repositories/
+│   │   │   │   │       └── ProductRepository.kt
+│   │   │   │   ├── utils/
+│   │   │   │   │   ├── SharedPrefManager.kt
+│   │   │   │   │   └── NotificationHelper.kt
+│   │   │   │   └── viewmodels/
+│   │   │   │       └── ProductViewModel.kt
+│   │   │   ├── res/
+│   │   │   │   ├── drawable/
+│   │   │   │   ├── layout/
+│   │   │   │   │   ├── activity_welcome.xml
+│   │   │   │   │   ├── activity_main.xml
+│   │   │   │   │   ├── activity_admin_panel.xml
+│   │   │   │   │   ├── item_product.xml
+│   │   │   │   │   ├── dialog_add_product.xml
+│   │   │   │   │   └── dialog_login.xml
+│   │   │   │   ├── mipmap-hdpi/ic_launcher.png (ضع أيقونة)
+│   │   │   │   ├── mipmap-mdpi/ic_launcher.png
+│   │   │   │   ├── mipmap-xhdpi/ic_launcher.png
+│   │   │   │   ├── mipmap-xxhdpi/ic_launcher.png
+│   │   │   │   ├── mipmap-xxxhdpi/ic_launcher.png
+│   │   │   │   └── values/
+│   │   │   │       ├── colors.xml
+│   │   │   │       └── strings.xml
+│   │   │   └── AndroidManifest.xml
+│   │   └── build.gradle (ملف الـ Module)
+│   └── google-services.json (ضعه هنا بعد إنشاء Firebase)
+├── build.gradle (ملف الـ Project)
+├── settings.gradle
+└── .github/workflows/build.yml (لسير العمل الآلي)
+
+---
+
+## 2. محتويات الملفات (انسخ كل ملف في مساره الصحيح):
+
+### الملف 1: app/src/main/AndroidManifest.xml
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="com.modernmed.portal">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="ModernMed Portal"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AppCompat.Light.NoActionBar"
+        android:usesCleartextTraffic="true">
+        <activity android:name=".activities.WelcomeActivity" android:exported="true" android:label="ModernMed Portal">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".activities.MainActivity" android:label="المتجر الطبي" />
+        <activity android:name=".activities.AdminPanelActivity" android:label="لوحة التحكم" />
+    </application>
+</manifest>
+
+### الملف 2: app/src/main/java/com/modernmed/portal/activities/WelcomeActivity.kt
+package com.modernmed.portal.activities
+import android.content.Context import android.content.Intent import android.content.SharedPreferences import android.os.Bundle import android.widget.Button import android.widget.EditText import android.widget.Toast import androidx.appcompat.app.AppCompatActivity import com.modernmed.portal.R
+class WelcomeActivity : AppCompatActivity() {
+    private lateinit var etCustomerName: EditText
+    private lateinit var etPhone: EditText
+    private lateinit var btnSave: Button
+    private lateinit var prefs: SharedPreferences
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_welcome)
+        etCustomerName = findViewById(R.id.etCustomerName)
+        etPhone = findViewById(R.id.etPhone)
+        btnSave = findViewById(R.id.btnSave)
+        prefs = getSharedPreferences("ModernMedPrefs", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("isFirstLaunch", true)) {
+            startActivity(Intent(this, MainActivity::class.java))
+            finish()
+            return
+        }
+        btnSave.setOnClickListener {
+            val name = etCustomerName.text.toString().trim()
+            val phone = etPhone.text.toString().trim()
+            if (name.isNotEmpty() && phone.isNotEmpty()) {
+                prefs.edit().apply {
+                    putBoolean("isFirstLaunch", false)
+                    putString("customerName", name)
+                    putString("phoneNumber", phone)
+                    apply()
+                }
+                startActivity(Intent(this, MainActivity::class.java))
+                finish()
+                Toast.makeText(this, "✅ تم حفظ البيانات", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "⚠️ يرجى إدخال جميع البيانات", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+}
+
+### الملف 3: app/src/main/java/com/modernmed/portal/activities/MainActivity.kt
+package com.modernmed.portal.activities
+import android.content.Intent import android.content.SharedPreferences import android.net.Uri import android.os.Bundle import android.widget.EditText import androidx.appcompat.app.AlertDialog import androidx.appcompat.app.AppCompatActivity import androidx.lifecycle.ViewModelProvider import androidx.recyclerview.widget.LinearLayoutManager import androidx.recyclerview.widget.RecyclerView import com.google.android.material.floatingactionbutton.FloatingActionButton import com.modernmed.portal.R import com.modernmed.portal.adapters.ProductAdapter import com.modernmed.portal.data.models.Product import com.modernmed.portal.utils.NotificationHelper import com.modernmed.portal.viewmodels.ProductViewModel
+class MainActivity : AppCompatActivity() {
+    private lateinit var productViewModel: ProductViewModel
+    private lateinit var adapter: ProductAdapter
+    private lateinit var prefs: SharedPreferences
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+        prefs = getSharedPreferences("ModernMedPrefs", MODE_PRIVATE)
+        setupRecyclerView()
+        setupFloatingActionButton()
+        setupSearch()
+        productViewModel = ViewModelProvider(this).get(ProductViewModel::class.java)
+        productViewModel.products.observe(this) { products -> adapter.submitList(products) }
+    }
+    private fun setupRecyclerView() {
+        val recyclerView = findViewById<RecyclerView>(R.id.recyclerView)
+        recyclerView.layoutManager = LinearLayoutManager(this)
+        adapter = ProductAdapter { product -> requestPrice(product) }
+        recyclerView.adapter = adapter
+    }
+    private fun setupSearch() {
+        val searchEditText = findViewById<EditText>(R.id.searchEditText)
+        searchEditText.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                productViewModel.filterProducts(s.toString())
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+    }
+    private fun requestPrice(product: Product) {
+        val customerName = prefs.getString("customerName", "زبون") ?: "زبون"
+        val phoneNumber = prefs.getString("phoneNumber", "") ?: ""
+        AlertDialog.Builder(this)
+            .setTitle("✅ تم استلام طلبكم")
+            .setMessage("شكراً لتواصلكم مع المؤسسة الوطنية الحديثة... سيقوم فريق المبيعات بالتواصل معكم فوراً.")
+            .setPositiveButton("حسناً", null)
+            .show()
+        NotificationHelper.sendAdminNotification(this, customerName, phoneNumber, product.name)
+    }
+    private fun setupFloatingActionButton() {
+        findViewById<FloatingActionButton>(R.id.fab_contact).setOnClickListener {
+            val options = arrayOf("📞 اتصال", "💬 واتساب", "🔐 لوحة التحكم")
+            AlertDialog.Builder(this).setTitle("تواصل معنا").setItems(options) { _, which ->
+                when (which) {
+                    0 -> startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:+967780003203")))
+                    1 -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/967780003203")))
+                    2 -> startActivity(Intent(this, AdminPanelActivity::class.java))
+                }
+            }.show()
+        }
+    }
+}
+
+### الملف 4: app/src/main/java/com/modernmed/portal/activities/AdminPanelActivity.kt
+package com.modernmed.portal.activities
+import android.os.Bundle import android.widget.Button import android.widget.EditText import android.widget.Toast import androidx.appcompat.app.AlertDialog import androidx.appcompat.app.AppCompatActivity import com.google.firebase.auth.FirebaseAuth import com.google.firebase.firestore.FirebaseFirestore import com.modernmed.portal.R import com.modernmed.portal.data.models.Product
+class AdminPanelActivity : AppCompatActivity() {
+    private lateinit var auth: FirebaseAuth
+    private lateinit var firestore: FirebaseFirestore
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_admin_panel)
+        auth = FirebaseAuth.getInstance()
+        firestore = FirebaseFirestore.getInstance()
+        if (auth.currentUser == null) showAdminLoginDialog()
+        findViewById<Button>(R.id.btnAddProduct).setOnClickListener { showAddProductDialog() }
+        findViewById<Button>(R.id.btnLogout).setOnClickListener { auth.signOut(); finish() }
+    }
+    private fun showAdminLoginDialog() {
+        val view = layoutInflater.inflate(R.layout.dialog_login, null)
+        val email = view.findViewById<EditText>(R.id.etEmail)
+        val password = view.findViewById<EditText>(R.id.etPassword)
+        AlertDialog.Builder(this)
+            .setTitle("🔐 تسجيل الدخول")
+            .setView(view)
+            .setPositiveButton("دخول") { _, _ ->
+                auth.signInWithEmailAndPassword(email.text.toString(), password.text.toString())
+                    .addOnSuccessListener { Toast.makeText(this, "✅ مرحباً مشرف", Toast.LENGTH_SHORT).show() }
+                    .addOnFailureListener { Toast.makeText(this, "❌ فشل: ${it.message}", Toast.LENGTH_SHORT).show() }
+            }.setNegativeButton("إلغاء", null).show()
+    }
+    private fun showAddProductDialog() {
+        val view = layoutInflater.inflate(R.layout.dialog_add_product, null)
+        AlertDialog.Builder(this)
+            .setTitle("➕ إضافة جهاز")
+            .setView(view)
+            .setPositiveButton("حفظ") { _, _ ->
+                val p = Product(
+                    name = view.findViewById<EditText>(R.id.etName).text.toString(),
+                    category = view.findViewById<EditText>(R.id.etCategory).text.toString(),
+                    description = view.findViewById<EditText>(R.id.etDescription).text.toString(),
+                    technicalSpecs = view.findViewById<EditText>(R.id.etSpecs).text.toString(),
+                    imageUrl = view.findViewById<EditText>(R.id.etImageUrl).text.toString()
+                )
+                firestore.collection("products").add(p)
+                    .addOnSuccessListener { Toast.makeText(this, "✅ تم الإضافة", Toast.LENGTH_SHORT).show() }
+                    .addOnFailureListener { Toast.makeText(this, "❌ فشل", Toast.LENGTH_SHORT).show() }
+            }.setNegativeButton("إلغاء", null).show()
+    }
+}
+
+### الملف 5: app/src/main/java/com/modernmed/portal/data/models/Product.kt
+package com.modernmed.portal.data.models
+data class Product(
+    val id: String = "",
+    val name: String = "",
+    val category: String = "",
+    val description: String = "",
+    val imageUrl: String = "",
+    val technicalSpecs: String = ""
+)
+
+### الملف 6: app/src/main/java/com/modernmed/portal/adapters/ProductAdapter.kt
+package com.modernmed.portal.adapters
+import android.view.LayoutInflater import android.view.View import android.view.ViewGroup import android.widget.Button import android.widget.ImageView import android.widget.TextView import androidx.recyclerview.widget.RecyclerView import com.bumptech.glide.Glide import com.modernmed.portal.R import com.modernmed.portal.data.models.Product
+class ProductAdapter(private val onRequestPrice: (Product) -> Unit) : RecyclerView.Adapter<ProductAdapter.ProductViewHolder>() {
+    private var products = listOf<Product>()
+    fun submitList(list: List<Product>) { products = list; notifyDataSetChanged() }
+    override fun onCreateViewHolder(p: ViewGroup, viewType: Int) = ProductViewHolder(LayoutInflater.from(p.context).inflate(R.layout.item_product, p, false))
+    override fun onBindViewHolder(h: ProductViewHolder, pos: Int) { h.bind(products[pos]); h.btnRequestPrice.setOnClickListener { onRequestPrice(products[pos]) } }
+    override fun getItemCount() = products.size
+    class ProductViewHolder(v: View) : RecyclerView.ViewHolder(v) {
+        private val img: ImageView = v.findViewById(R.id.productImage)
+        private val name: TextView = v.findViewById(R.id.productName)
+        private val cat: TextView = v.findViewById(R.id.productCategory)
+        private val specs: TextView = v.findViewById(R.id.productSpecs)
+        private val desc: TextView = v.findViewById(R.id.productDescription)
+        val btnRequestPrice: Button = v.findViewById(R.id.btnRequestPrice)
+        fun bind(p: Product) {
+            name.text = p.name
+            cat.text = "📂 ${p.category}"
+            specs.text = "⚙️ ${p.technicalSpecs}"
+            desc.text = p.description
+            if (p.imageUrl.isNotEmpty()) Glide.with(v.context).load(p.imageUrl).placeholder(R.mipmap.ic_launcher).into(img)
+        }
+    }
+}
+
+### الملف 7: app/src/main/java/com/modernmed/portal/data/repositories/ProductRepository.kt
+package com.modernmed.portal.data.repositories
+import com.google.firebase.firestore.FirebaseFirestore
+import com.modernmed.portal.data.models.Product
+class ProductRepository {
+    private val firestore = FirebaseFirestore.getInstance()
+    fun getProducts(callback: (List<Product>) -> Unit) {
+        firestore.collection("products").get().addOnSuccessListener {
+            callback(it.documents.mapNotNull { d -> d.toObject(Product::class.java)?.copy(id = d.id) })
+        }.addOnFailureListener { callback(emptyList()) }
+    }
+}
+
+### الملف 8: app/src/main/java/com/modernmed/portal/viewmodels/ProductViewModel.kt
+package com.modernmed.portal.viewmodels
+import androidx.lifecycle.LiveData import androidx.lifecycle.MutableLiveData import androidx.lifecycle.ViewModel import com.modernmed.portal.data.models.Product import com.modernmed.portal.data.repositories.ProductRepository
+class ProductViewModel : ViewModel() {
+    private val repo = ProductRepository()
+    private val _products = MutableLiveData<List<Product>>()
+    val products: LiveData<List<Product>> = _products
+    private var all = listOf<Product>()
+    init { repo.getProducts { all = it; _products.postValue(it) } }
+    fun filterProducts(q: String) {
+        if (q.isEmpty()) _products.postValue(all)
+        else _products.postValue(all.filter { it.name.contains(q, true) || it.category.contains(q, true) })
+    }
+}
+
+### الملف 9: app/src/main/java/com/modernmed/portal/utils/SharedPrefManager.kt
+package com.modernmed.portal.utils
+import android.content.Context import android.content.SharedPreferences
+class SharedPrefManager(context: Context) {
+    private val prefs: SharedPreferences = context.getSharedPreferences("ModernMedPrefs", Context.MODE_PRIVATE)
+    fun saveUserData(name: String, phone: String) {
+        prefs.edit().putBoolean("isFirstLaunch", false).putString("customerName", name).putString("phoneNumber", phone).apply()
+    }
+    fun isFirstLaunch(): Boolean = prefs.getBoolean("isFirstLaunch", true)
+    fun getCustomerName(): String = prefs.getString("customerName", "") ?: ""
+    fun getPhoneNumber(): String = prefs.getString("phoneNumber", "") ?: ""
+}
+
+### الملف 10: app/src/main/java/com/modernmed/portal/utils/NotificationHelper.kt
+package com.modernmed.portal.utils
+import android.app.NotificationChannel import android.app.NotificationManager import android.content.Context import android.os.Build import androidx.core.app.NotificationCompat import com.modernmed.portal.R
+object NotificationHelper {
+    private const val CHANNEL_ID = "modernmed_admin"
+    fun sendAdminNotification(context: Context, customerName: String, phone: String, productName: String) {
+        createChannel(context)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("📊 طلب سعر جديد")
+            .setContentText("$customerName - $productName")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("الزبون: $customerName\nالهاتف: $phone\nالجهاز: $productName"))
+        (context.getSystemService(NotificationManager::class.java))?.notify(System.currentTimeMillis().toInt(), builder.build())
+    }
+    private fun createChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "ModernMed Admin", NotificationManager.IMPORTANCE_HIGH)
+            )
+        }
+    }
+}
+
+### الملف 11: app/src/main/res/layout/activity_welcome.xml
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#1A237E" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:padding="24dp">
+        <ImageView android:layout_width="160dp" android:layout_height="160dp" android:src="@mipmap/ic_launcher" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="المركز الوطني للوقاية من الجرحى" android:textSize="20sp" android:textColor="#FFD700" android:textStyle="bold" android:gravity="center" android:layout_marginTop="16dp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="National Modern Corp For Drugs & Medical Appliances" android:textSize="12sp" android:textColor="#FFFFFF" android:gravity="center" />
+        <View android:layout_width="match_parent" android:layout_height="2dp" android:background="#FFD700" android:layout_marginVertical="24dp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="مرحباً بك!" android:textSize="28sp" android:textColor="#FFFFFF" android:textStyle="bold" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="يرجى إدخال بياناتك" android:textSize="14sp" android:textColor="#B0BEC5" android:layout_marginBottom="24dp" />
+        <EditText android:id="@+id/etCustomerName" android:layout_width="match_parent" android:layout_height="56dp" android:hint="اسم الزبون أو المستشفى" android:textColorHint="#B0BEC5" android:textColor="#FFFFFF" android:background="@android:drawable/editbox_background" android:paddingStart="16dp" android:layout_marginBottom="16dp" />
+        <EditText android:id="@+id/etPhone" android:layout_width="match_parent" android:layout_height="56dp" android:hint="رقم الهاتف" android:textColorHint="#B0BEC5" android:textColor="#FFFFFF" android:background="@android:drawable/editbox_background" android:paddingStart="16dp" android:inputType="phone" android:layout_marginBottom="24dp" />
+        <Button android:id="@+id/btnSave" android:layout_width="match_parent" android:layout_height="56dp" android:text="دخول إلى المتجر" android:textSize="18sp" android:textColor="#1A237E" android:background="#FFD700" android:textAllCaps="false" />
+    </LinearLayout>
+</ScrollView>
+
+### الملف 12: app/src/main/res/layout/activity_main.xml
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#F5F5F5">
+    <androidx.appcompat.widget.Toolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="56dp" android:background="#1A237E" app:title="المتجر الطبي" app:titleTextColor="#FFFFFF" app:layout_constraintTop_toTopOf="parent" />
+    <EditText android:id="@+id/searchEditText" android:layout_width="match_parent" android:layout_height="48dp" android:hint="🔍 ابحث عن جهاز..." android:paddingStart="16dp" android:background="#FFFFFF" android:layout_marginStart="16dp" android:layout_marginEnd="16dp" android:layout_marginTop="8dp" app:layout_constraintTop_toBottomOf="@id/toolbar" />
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/recyclerView" android:layout_width="match_parent" android:layout_height="0dp" android:padding="8dp" android:clipToPadding="false" app:layout_constraintTop_toBottomOf="@id/searchEditText" app:layout_constraintBottom_toBottomOf="parent" />
+    <com.google.android.material.floatingactionbutton.FloatingActionButton android:id="@+id/fab_contact" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_margin="16dp" android:src="@android:drawable/ic_dialog_email" android:backgroundTint="#FFD700" app:layout_constraintBottom_toBottomOf="parent" app:layout_constraintEnd_toEndOf="parent" />
+</androidx.constraintlayout.widget.ConstraintLayout>
+
+### الملف 13: app/src/main/res/layout/activity_admin_panel.xml
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="24dp" android:background="#1A237E" android:gravity="center">
+    <ImageView android:layout_width="120dp" android:layout_height="120dp" android:src="@mipmap/ic_launcher" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🔐 لوحة تحكم المشرف" android:textSize="28sp" android:textColor="#FFD700" android:textStyle="bold" android:layout_marginTop="16dp" android:layout_marginBottom="32dp" />
+    <Button android:id="@+id/btnAddProduct" android:layout_width="match_parent" android:layout_height="56dp" android:text="➕ إضافة جهاز جديد" android:background="#FFD700" android:textColor="#1A237E" android:textStyle="bold" android:layout_marginBottom="16dp" />
+    <Button android:id="@+id/btnLogout" android:layout_width="match_parent" android:layout_height="56dp" android:text="🚪 تسجيل الخروج" android:background="#D32F2F" android:textColor="#FFFFFF" android:textStyle="bold" />
+</LinearLayout>
+
+### الملف 14: app/src/main/res/layout/item_product.xml
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_margin="8dp" app:cardCornerRadius="12dp" app:cardElevation="4dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+        <ImageView android:id="@+id/productImage" android:layout_width="match_parent" android:layout_height="200dp" android:scaleType="centerCrop" android:src="@mipmap/ic_launcher" />
+        <TextView android:id="@+id/productName" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="اسم الجهاز" android:textSize="18sp" android:textStyle="bold" android:textColor="#1A237E" android:layout_marginTop="8dp" />
+        <TextView android:id="@+id/productCategory" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="التصنيف" android:textSize="12sp" android:textColor="#757575" />
+        <TextView android:id="@+id/productSpecs" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="المواصفات" android:textSize="14sp" android:textColor="#424242" android:layout_marginTop="4dp" />
+        <TextView android:id="@+id/productDescription" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="الوصف" android:textSize="12sp" android:textColor="#757575" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="⚠️ أسعار الأجهزة متغيرة وتُطلب عبر التواصل المباشر" android:textSize="12sp" android:textColor="#D32F2F" android:textStyle="bold" android:layout_marginTop="8dp" />
+        <Button android:id="@+id/btnRequestPrice" android:layout_width="match_parent" android:layout_height="44dp" android:text="📊 طلب السعر" android:background="#FFD700" android:textColor="#1A237E" android:textStyle="bold" android:layout_marginTop="8dp" android:textAllCaps="false" />
+    </LinearLayout>
+</androidx.cardview.widget.CardView>
+
+### الملف 15: app/src/main/res/layout/dialog_add_product.xml
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+    <EditText android:id="@+id/etName" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="اسم الجهاز" android:layout_marginBottom="8dp" />
+    <EditText android:id="@+id/etCategory" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="التصنيف" android:layout_marginBottom="8dp" />
+    <EditText android:id="@+id/etDescription" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="الوصف" android:layout_marginBottom="8dp" />
+    <EditText android:id="@+id/etSpecs" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="المواصفات التقنية" android:layout_marginBottom="8dp" />
+    <EditText android:id="@+id/etImageUrl" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="رابط الصورة (اختياري)" />
+</LinearLayout>
+
+### الملف 16: app/src/main/res/layout/dialog_login.xml
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+    <EditText android:id="@+id/etEmail" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="البريد الإلكتروني" android:inputType="textEmailAddress" android:layout_marginBottom="8dp" />
+    <EditText android:id="@+id/etPassword" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="كلمة المرور" android:inputType="textPassword" />
+</LinearLayout>
+
+### الملف 17: app/src/main/res/values/colors.xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#1A237E</color>
+    <color name="colorPrimaryDark">#0D47A1</color>
+    <color name="colorAccent">#FFD700</color>
+    <color name="colorWhite">#FFFFFF</color>
+    <color name="colorGold">#FFD700</color>
+</resources>
+
+### الملف 18: app/src/main/res/values/strings.xml
+<resources>
+    <string name="app_name">ModernMed Portal</string>
+    <string name="welcome_title">مرحباً بك!</string>
+    <string name="save_button">دخول إلى المتجر</string>
+    <string name="contact_us">تواصل معنا</string>
+    <string name="phone_number">+967 780 003 203</string>
+</resources>
+
+### الملف 19: app/build.gradle (Module)
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'com.google.gms.google-services'
+}
+android {
+    namespace 'com.modernmed.portal'
+    compileSdk 34
+    defaultConfig {
+        applicationId "com.modernmed.portal"
+        minSdk 23
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+}
+dependencies {
+    implementation 'androidx.core:core-ktx:1.12.0'
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.google.android.material:material:1.10.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+    implementation 'androidx.cardview:cardview:1.0.0'
+    implementation platform('com.google.firebase:firebase-bom:32.3.1')
+    implementation 'com.google.firebase:firebase-firestore-ktx'
+    implementation 'com.google.firebase:firebase-auth-ktx'
+    implementation 'com.google.firebase:firebase-messaging-ktx'
+    implementation 'com.github.bumptech.glide:glide:4.16.0'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.6.2'
+    implementation 'androidx.lifecycle:lifecycle-livedata-ktx:2.6.2'
+}
+
+### الملف 20: build.gradle (Project)
+// Top-level build file where you can add configuration options common to all sub-projects/modules.
+plugins {
+    id 'com.android.application' version '8.2.0' apply false
+    id 'org.jetbrains.kotlin.android' version '1.9.0' apply false
+    id 'com.google.gms.google-services' version '4.3.15' apply false
+}
+
+### الملف 21: settings.gradle
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "ModernMedPortal"
+include ':app'
+
+### الملف 22: .github/workflows/build.yml (ملف البناء الآلي)
+name: Build Android APK
 on:
   push:
-    branches:
-      - main
-      - master
-  pull_request:
-    branches:
-      - main
-      - master
+    branches: [ main, master ]
   workflow_dispatch:
-
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
-
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
-
       - name: Build Debug APK
         run: ./gradlew assembleDebug --no-daemon
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
